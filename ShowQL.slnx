@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShowQL.Client/ShowQL.Client.csproj" />
+    <Project Path="src/ShowQL.Core/ShowQL.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShowQL.Core.Tests/ShowQL.Core.Tests.csproj" />
+  </Folder>
+</Solution>
