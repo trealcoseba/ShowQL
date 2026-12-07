@@ -1,5 +1,6 @@
 ﻿@page "/"
 @using ShowQL.Core.Serialization
+@using ShowQL.Core.Templates
 @implements IAsyncDisposable
 @inject SchemaStateService SchemaState
 @inject InteractionService Interaction
@@ -54,6 +55,7 @@
         {
             _dotNetRef = DotNetObjectReference.Create(this);
             await JsInterop.RegisterHashChangeListenerAsync(_dotNetRef);
+            await JsInterop.RegisterKeyboardShortcutsAsync(_dotNetRef);
         }
     }
 
@@ -66,51 +68,23 @@
         }
     }
 
-    private void LoadStarterSchema()
+    [JSInvokable]
+    public void OnShortcutUndo() => SchemaState.Undo();
+
+    [JSInvokable]
+    public void OnShortcutRedo() => SchemaState.Redo();
+
+    [JSInvokable]
+    public void OnShortcutDelete()
     {
-        var graph = new SchemaGraph { Name = "E-Commerce Starter" };
-
-        var users = new TableNode
-        {
-            Name = "users",
-            X = 120,
-            Y = 120,
-            HeaderColor = "#6366f1",
-            Columns =
-            [
-                new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
-                new() { Name = "email", DataType = "VARCHAR(255)", IsNullable = false, IsUnique = true },
-                new() { Name = "created_at", DataType = "TIMESTAMP", IsNullable = false, DefaultValue = "NOW()" }
-            ]
-        };
-
-        var orders = new TableNode
-        {
-            Name = "orders",
-            X = 580,
-            Y = 140,
-            HeaderColor = "#10b981",
-            Columns =
-            [
-                new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
-                new() { Name = "user_id", DataType = "INT", IsNullable = false },
-                new() { Name = "total_amount", DataType = "NUMERIC(10,2)", IsNullable = false, DefaultValue = "0.00" }
-            ]
-        };
-
-        graph.Tables.Add(users);
-        graph.Tables.Add(orders);
-        graph.TryAddRelationship(new RelationshipEdge
-        {
-            SourceTableId = orders.Id,
-            SourceColumnId = orders.Columns[1].Id,
-            TargetTableId = users.Id,
-            TargetColumnId = users.Columns[0].Id,
-            Cardinality = Cardinality.OneToMany
-        });
-
-        SchemaState.LoadSchema(graph);
+        if (SchemaState.SelectedTableId is Guid tableId)
+            SchemaState.DeleteTable(tableId);
+        else if (SchemaState.SelectedRelationshipId is Guid relId)
+            SchemaState.DeleteRelationship(relId);
     }
+
+    private void LoadStarterSchema()
+        => SchemaState.LoadSchema(SchemaTemplates.CreateEcommerce());
 
     private void HandleChange() => _ = InvokeAsync(StateHasChanged);
 

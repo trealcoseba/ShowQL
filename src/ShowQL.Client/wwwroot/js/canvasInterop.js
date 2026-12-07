@@ -62,3 +62,24 @@ export function registerHashChangeListener(dotNetRef) {
     };
     window.addEventListener("hashchange", handler);
 }
+
+export function registerKeyboardShortcuts(dotNetRef) {
+    window.addEventListener("keydown", (e) => {
+        const tag = document.activeElement?.tagName?.toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+            return;
+        }
+
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && e.key.toLowerCase() === "z" && !e.shiftKey) {
+            e.preventDefault();
+            dotNetRef.invokeMethodAsync("OnShortcutUndo");
+        } else if (ctrl && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) {
+            e.preventDefault();
+            dotNetRef.invokeMethodAsync("OnShortcutRedo");
+        } else if (e.key === "Delete" || e.key === "Backspace") {
+            e.preventDefault();
+            dotNetRef.invokeMethodAsync("OnShortcutDelete");
+        }
+    });
+}

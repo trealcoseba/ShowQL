@@ -59,6 +59,12 @@ public sealed class JsInteropService(IJSRuntime js) : IAsyncDisposable
         var module = await GetModuleAsync();
         await module.InvokeVoidAsync("registerHashChangeListener", dotNetRef);
     }
+
+    public async Task RegisterKeyboardShortcutsAsync<T>(DotNetObjectReference<T> dotNetRef) where T : class
+    {
+        var module = await GetModuleAsync();
+        await module.InvokeVoidAsync("registerKeyboardShortcuts", dotNetRef);
+    }
 }
 
 public sealed record DomRect(double Left, double Top, double Width, double Height);

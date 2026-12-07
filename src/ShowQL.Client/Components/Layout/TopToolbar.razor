@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject SchemaStateService SchemaState
 @inject InteractionService Interaction
+@using ShowQL.Core.Templates
 
 <header class="h-13 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 flex items-center justify-between gap-3">
     @* Left: Brand + Schema Name *@
@@ -27,6 +28,16 @@
                 class="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer">
             + Add Table
         </button>
+    
+        <select value="@_selectedTemplate"
+                @onchange="OnTemplateSelected"
+                aria-label="Load template"
+                class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none">
+            <option value="">Templates…</option>
+            <option value="ecommerce">E-Commerce</option>
+            <option value="school">School Enrollment</option>
+            <option value="blank">Blank Canvas</option>
+        </select>
 
         <div class="h-5 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
 
@@ -134,5 +145,26 @@
     {
         SchemaState.OnChange -= HandleChange;
         Interaction.OnChange -= HandleChange;
+    }
+
+    private string _selectedTemplate = "";
+
+    private void OnTemplateSelected(ChangeEventArgs e)
+    {
+        var choice = e.Value?.ToString();
+        var graph = choice switch
+        {
+            "ecommerce" => SchemaTemplates.CreateEcommerce(),
+            "school" => SchemaTemplates.CreateSchoolEnrollment(),
+            "blank" => SchemaTemplates.CreateBlank(),
+            _ => null
+        };
+
+        if (graph is not null)
+        {
+            SchemaState.LoadSchema(graph);
+            Interaction.ResetView();
+        }
+        _selectedTemplate = "";
     }
 }
