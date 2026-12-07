@@ -1,0 +1,128 @@
+@implements IDisposable
+@inject SchemaStateService SchemaState
+@inject InteractionService Interaction
+@inject JsInteropService JsInterop
+
+<div @ref="_canvasRef"
+     class="relative flex-1 overflow-hidden bg-slate-50 dark:bg-slate-950 bg-dot-grid select-none cursor-grab active:cursor-grabbing"
+     style="@GridStyle"
+     @onpointerdown="HandleCanvasPointerDown"
+     @onpointermove="HandlePointerMove"
+     @onpointerup="HandlePointerUp"
+     @onpointercancel="HandlePointerUp"
+     @onwheel="HandleWheel"
+     @onwheel:preventDefault="true">
+
+    @* Transformed Logical Canvas Space *@
+    <div class="absolute inset-0 origin-top-left pointer-events-none"
+         style="@TransformStyle">
+
+        @* SVG Relationship Layer will plug in here in Stage 3 *@
+
+        @foreach (var table in SchemaState.Schema.Tables)
+        {
+            <TableCard @key="table.Id"
+                       Table="table"
+                       OnHeaderPointerDown="HandleTableHeaderPointerDown" />
+        }
+    </div>
+
+    @if (SchemaState.Schema.Tables.Count == 0)
+    {
+        <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 px-6 py-5 text-center backdrop-blur">
+                <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Your canvas is empty</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Click <span class="font-semibold text-indigo-500">+ Add Table</span> in the toolbar to start modeling.
+                </p>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private ElementReference _canvasRef;
+
+    private string TransformStyle =>
+        $"transform: translate({Fmt(Interaction.PanX)}px, {Fmt(Interaction.PanY)}px) scale({Fmt(Interaction.Zoom)});";
+
+    private string GridStyle
+    {
+        get
+        {
+            var size = 20.0 * Interaction.Zoom;
+            return $"background-size: {Fmt(size)}px {Fmt(size)}px; background-position: {Fmt(Interaction.PanX)}px {Fmt(Interaction.PanY)}px;";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        SchemaState.OnChange += HandleStateChanged;
+        Interaction.OnChange += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task HandleCanvasPointerDown(PointerEventArgs e)
+    {
+        if (e.Button != 0 && e.Button != 1) return;
+
+        SchemaState.SelectTable(null);
+        Interaction.StartPan(e.ClientX, e.ClientY);
+        await JsInterop.CapturePointerAsync(_canvasRef, e.PointerId);
+    }
+
+    private async Task HandleTableHeaderPointerDown((TableNode Table, PointerEventArgs Args) payload)
+    {
+        if (payload.Args.Button != 0) return;
+
+        SchemaState.SelectTable(payload.Table.Id);
+        SchemaState.BeginTableMove();
+        Interaction.StartTableDrag(payload.Table.Id, payload.Args.ClientX, payload.Args.ClientY);
+        await JsInterop.CapturePointerAsync(_canvasRef, payload.Args.PointerId);
+    }
+
+    private void HandlePointerMove(PointerEventArgs e)
+    {
+        if (!Interaction.IsPanning && Interaction.DraggingTableId is null)
+            return;
+
+        var (dx, dy) = Interaction.StepDrag(e.ClientX, e.ClientY);
+
+        if (Interaction.DraggingTableId is Guid tableId)
+        {
+            var table = SchemaState.Schema.FindTable(tableId);
+            if (table is not null)
+            {
+                SchemaState.MoveTable(tableId, Math.Round(table.X + dx), Math.Round(table.Y + dy));
+            }
+        }
+    }
+
+    private async Task HandlePointerUp(PointerEventArgs e)
+    {
+        if (Interaction.IsPanning || Interaction.DraggingTableId is not null)
+        {
+            Interaction.EndInteraction();
+            await JsInterop.ReleasePointerAsync(_canvasRef, e.PointerId);
+        }
+    }
+
+    private async Task HandleWheel(WheelEventArgs e)
+    {
+        var rect = await JsInterop.GetBoundingClientRectAsync(_canvasRef);
+        var localX = e.ClientX - rect.Left;
+        var localY = e.ClientY - rect.Top;
+        var delta = e.DeltaY < 0 ? 0.1 : -0.1;
+        Interaction.ZoomAt(delta, localX, localY);
+    }
+
+    private static string Fmt(double value)
+        => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    public void Dispose()
+    {
+        SchemaState.OnChange -= HandleStateChanged;
+        Interaction.OnChange -= HandleStateChanged;
+    }
+}
