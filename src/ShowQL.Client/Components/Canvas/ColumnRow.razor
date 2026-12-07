@@ -1,0 +1,140 @@
+@inject SchemaStateService SchemaState
+
+<div class="group border-b border-slate-200/80 dark:border-slate-800 last:border-b-0 px-2.5 py-1.5 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors">
+    <div class="flex items-center gap-1.5 text-xs">
+        @* Left connection port dot (wired in Stage 3) *@
+        <span class="h-2 w-2 shrink-0 rounded-full border border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover:border-indigo-400"
+              title="Relationship port"></span>
+
+        @* Column Name *@
+        <input type="text"
+               value="@Column.Name"
+               @onchange="OnNameChanged"
+               @onpointerdown:stopPropagation="true"
+               aria-label="Column name"
+               class="w-24 min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-950 focus:ring-1 focus:ring-indigo-500 rounded px-1 py-0.5" />
+
+        @* Data Type with dialect suggestions *@
+        <input type="text"
+               list="dialect-types"
+               value="@Column.DataType"
+               @onchange="OnTypeChanged"
+               @onpointerdown:stopPropagation="true"
+               aria-label="Data type"
+               class="w-24 shrink-0 bg-transparent font-mono text-[11px] text-indigo-600 dark:text-indigo-400 focus:outline-none focus:bg-white dark:focus:bg-slate-950 focus:ring-1 focus:ring-indigo-500 rounded px-1 py-0.5" />
+
+        @* Constraint Badges *@
+        <button type="button"
+                title="Primary Key"
+                @onclick="TogglePrimaryKey"
+                @onpointerdown:stopPropagation="true"
+                class="@BadgeClass(Column.IsPrimaryKey, "bg-amber-500/20 text-amber-600 dark:text-amber-400 ring-amber-500/40")">
+            PK
+        </button>
+
+        <button type="button"
+                title="@(Column.IsNullable ? "Nullable (click for NOT NULL)" : "NOT NULL (click for Nullable)")"
+                @onclick="ToggleNullable"
+                @onpointerdown:stopPropagation="true"
+                class="@BadgeClass(!Column.IsNullable, "bg-rose-500/20 text-rose-600 dark:text-rose-400 ring-rose-500/40")">
+            NN
+        </button>
+
+        <button type="button"
+                title="Unique Index"
+                @onclick="ToggleUnique"
+                @onpointerdown:stopPropagation="true"
+                class="@BadgeClass(Column.IsUnique, "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 ring-emerald-500/40")">
+            UQ
+        </button>
+
+        <button type="button"
+                title="Auto Increment / Identity"
+                @onclick="ToggleAutoIncrement"
+                @onpointerdown:stopPropagation="true"
+                class="@BadgeClass(Column.IsAutoIncrement, "bg-sky-500/20 text-sky-600 dark:text-sky-400 ring-sky-500/40")">
+            AI
+        </button>
+
+        <button type="button"
+                title="Set Default Value"
+                @onclick="() => _showDefault = !_showDefault"
+                @onpointerdown:stopPropagation="true"
+                class="@BadgeClass(!string.IsNullOrWhiteSpace(Column.DefaultValue) || _showDefault, "bg-purple-500/20 text-purple-600 dark:text-purple-400 ring-purple-500/40")">
+            =
+        </button>
+
+        @* Delete Column *@
+        <button type="button"
+                title="Delete column"
+                @onclick="() => SchemaState.DeleteColumn(TableId, Column.Id)"
+                @onpointerdown:stopPropagation="true"
+                class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-500 px-1 transition-opacity">
+            ×
+        </button>
+
+        @* Right connection port dot (wired in Stage 3) *@
+        <span class="h-2 w-2 shrink-0 rounded-full border border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover:border-indigo-400"
+              title="Relationship port"></span>
+    </div>
+
+    @if (_showDefault || !string.IsNullOrWhiteSpace(Column.DefaultValue))
+    {
+        <div class="mt-1 ml-3.5 flex items-center gap-1.5 text-[11px]">
+            <span class="text-slate-400 font-mono">DEFAULT</span>
+            <input type="text"
+                   placeholder="e.g. NOW(), 0, 'active'"
+                   value="@Column.DefaultValue"
+                   @onchange="OnDefaultChanged"
+                   @onpointerdown:stopPropagation="true"
+                   class="flex-1 bg-slate-100 dark:bg-slate-950 font-mono text-[11px] text-slate-700 dark:text-slate-300 rounded px-1.5 py-0.5 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid TableId { get; set; }
+    [Parameter, EditorRequired] public ColumnDefinition Column { get; set; } = default!;
+
+    private bool _showDefault;
+
+    private static string BadgeClass(bool active, string activeStyle)
+        => active
+            ? $"px-1 py-0.5 rounded text-[10px] font-bold ring-1 {activeStyle} cursor-pointer"
+            : "px-1 py-0.5 rounded text-[10px] font-medium text-slate-400 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer";
+
+    private void OnNameChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString()?.Trim();
+        if (!string.IsNullOrWhiteSpace(val))
+            SchemaState.UpdateColumn(TableId, Column.Id, c => c.Name = val);
+    }
+
+    private void OnTypeChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString()?.Trim();
+        if (!string.IsNullOrWhiteSpace(val))
+            SchemaState.UpdateColumn(TableId, Column.Id, c => c.DataType = val);
+    }
+
+    private void OnDefaultChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        SchemaState.UpdateColumn(TableId, Column.Id, c => c.DefaultValue = string.IsNullOrWhiteSpace(val) ? null : val.Trim());
+    }
+
+    private void TogglePrimaryKey() => SchemaState.UpdateColumn(TableId, Column.Id, c =>
+    {
+        c.IsPrimaryKey = !c.IsPrimaryKey;
+        if (c.IsPrimaryKey) c.IsNullable = false;
+    });
+
+    private void ToggleNullable() => SchemaState.UpdateColumn(TableId, Column.Id, c =>
+    {
+        if (!c.IsPrimaryKey) c.IsNullable = !c.IsNullable;
+    });
+
+    private void ToggleUnique() => SchemaState.UpdateColumn(TableId, Column.Id, c => c.IsUnique = !c.IsUnique);
+
+    private void ToggleAutoIncrement() => SchemaState.UpdateColumn(TableId, Column.Id, c => c.IsAutoIncrement = !c.IsAutoIncrement);
+}
