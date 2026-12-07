@@ -124,6 +124,16 @@ public sealed class SchemaStateService
         NotifyChanged();
     }
 
+    public void UpdateRelationship(Guid relationshipId, Action<RelationshipEdge> update)
+    {
+        _history.Apply(g =>
+        {
+            var rel = g.Relationships.FirstOrDefault(r => r.Id == relationshipId);
+            if (rel is not null) update(rel);
+        });
+        NotifyChanged();
+    }
+
     public void Undo()
     {
         if (_history.Undo())

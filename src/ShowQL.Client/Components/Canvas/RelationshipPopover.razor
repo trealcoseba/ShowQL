@@ -1,0 +1,75 @@
+@inject SchemaStateService SchemaState
+
+@if (SelectedRelationship is { } rel)
+{
+    var srcTable = SchemaState.Schema.FindTable(rel.SourceTableId);
+    var srcCol = srcTable?.FindColumn(rel.SourceColumnId);
+    var tgtTable = SchemaState.Schema.FindTable(rel.TargetTableId);
+    var tgtCol = tgtTable?.FindColumn(rel.TargetColumnId);
+
+    <div class="pointer-events-auto absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 px-4 py-2.5 shadow-2xl backdrop-blur text-xs"
+         @onpointerdown:stopPropagation="true">
+
+        <div class="font-mono text-slate-700 dark:text-slate-200">
+            <span class="font-semibold text-indigo-500">@srcTable?.Name.@srcCol?.Name</span>
+            <span class="mx-1.5 text-slate-400">→</span>
+            <span class="font-semibold text-emerald-500">@tgtTable?.Name.@tgtCol?.Name</span>
+        </div>
+
+        <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
+
+        <label class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <span>Cardinality</span>
+            <select value="@rel.Cardinality"
+                    @onchange="OnCardinalityChanged"
+                    class="rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-slate-800 dark:text-slate-100">
+                <option value="@Cardinality.OneToMany">N : 1 (One-to-Many)</option>
+                <option value="@Cardinality.OneToOne">1 : 1 (One-to-One)</option>
+                <option value="@Cardinality.ManyToMany">N : M (Many-to-Many)</option>
+            </select>
+        </label>
+
+        <label class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <span>ON DELETE</span>
+            <select value="@rel.OnDelete"
+                    @onchange="OnDeleteChanged"
+                    class="rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-slate-800 dark:text-slate-100">
+                <option value="@ReferentialAction.NoAction">NO ACTION</option>
+                <option value="@ReferentialAction.Cascade">CASCADE</option>
+                <option value="@ReferentialAction.SetNull">SET NULL</option>
+                <option value="@ReferentialAction.Restrict">RESTRICT</option>
+            </select>
+        </label>
+
+        <button type="button"
+                @onclick="() => SchemaState.DeleteRelationship(rel.Id)"
+                class="rounded-md bg-rose-500/15 px-2.5 py-1 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 cursor-pointer">
+            Delete
+        </button>
+
+        <button type="button"
+                @onclick="() => SchemaState.SelectRelationship(null)"
+                class="text-slate-400 hover:text-slate-200 px-1 cursor-pointer">
+            ×
+        </button>
+    </div>
+}
+
+@code {
+    private RelationshipEdge? SelectedRelationship =>
+        SchemaState.SelectedRelationshipId is Guid id
+            ? SchemaState.Schema.Relationships.FirstOrDefault(r => r.Id == id)
+            : null;
+
+    private void OnCardinalityChanged(ChangeEventArgs e)
+    {
+        if (SelectedRelationship is { } rel && Enum.TryParse<Cardinality>(e.Value?.ToString(), out var c))
+            SchemaState.UpdateRelationship(rel.Id, r => r.Cardinality = c);
+    }
+
+    private void OnDeleteChanged(ChangeEventArgs e)
+    {
+        if (SelectedRelationship is { } rel && Enum.TryParse<ReferentialAction>(e.Value?.ToString(), out var action))
+            SchemaState.UpdateRelationship(rel.Id, r => r.OnDelete = action);
+    }
+}

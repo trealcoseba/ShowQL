@@ -1,10 +1,18 @@
+@using ShowQL.Core.Geometry
 @inject SchemaStateService SchemaState
+@inject InteractionService Interaction
 
-<div class="group border-b border-slate-200/80 dark:border-slate-800 last:border-b-0 px-2.5 py-1.5 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors">
-    <div class="flex items-center gap-1.5 text-xs">
-        @* Left connection port dot (wired in Stage 3) *@
-        <span class="h-2 w-2 shrink-0 rounded-full border border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover:border-indigo-400"
-              title="Relationship port"></span>
+<div class="group border-b border-slate-200/80 dark:border-slate-800 last:border-b-0 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors"
+     @onpointerup="HandleRowPointerUp">
+
+    @* Main Column Row (h-9 = 36px) *@
+    <div class="flex items-center gap-1.5 text-xs h-9 px-2.5">
+        @* Left connection port handle *@
+        <button type="button"
+                title="Drag to link foreign key"
+                @onpointerdown="e => StartPortDrag(e, rightSide: false)"
+                @onpointerdown:stopPropagation="true"
+                class="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-900 hover:bg-sky-400 hover:border-sky-400 hover:scale-125 transition-transform cursor-crosshair"></button>
 
         @* Column Name *@
         <input type="text"
@@ -67,20 +75,24 @@
         @* Delete Column *@
         <button type="button"
                 title="Delete column"
-                @onclick="() => SchemaState.DeleteColumn(TableId, Column.Id)"
+                @onclick="() => SchemaState.DeleteColumn(Table.Id, Column.Id)"
                 @onpointerdown:stopPropagation="true"
                 class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-500 px-1 transition-opacity">
             ×
         </button>
 
-        @* Right connection port dot (wired in Stage 3) *@
-        <span class="h-2 w-2 shrink-0 rounded-full border border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-900 group-hover:border-indigo-400"
-              title="Relationship port"></span>
+        @* Right connection port handle *@
+        <button type="button"
+                title="Drag to link foreign key"
+                @onpointerdown="e => StartPortDrag(e, rightSide: true)"
+                @onpointerdown:stopPropagation="true"
+                class="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-900 hover:bg-sky-400 hover:border-sky-400 hover:scale-125 transition-transform cursor-crosshair"></button>
     </div>
 
+    @* Optional Default Value Strip (h-6 = 24px) *@
     @if (_showDefault || !string.IsNullOrWhiteSpace(Column.DefaultValue))
     {
-        <div class="mt-1 ml-3.5 flex items-center gap-1.5 text-[11px]">
+        <div class="h-6 px-2.5 pb-1 ml-3.5 flex items-center gap-1.5 text-[11px]">
             <span class="text-slate-400 font-mono">DEFAULT</span>
             <input type="text"
                    placeholder="e.g. NOW(), 0, 'active'"
@@ -93,7 +105,7 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public Guid TableId { get; set; }
+    [Parameter, EditorRequired] public TableNode Table { get; set; } = default!;
     [Parameter, EditorRequired] public ColumnDefinition Column { get; set; } = default!;
 
     private bool _showDefault;
@@ -103,38 +115,61 @@
             ? $"px-1 py-0.5 rounded text-[10px] font-bold ring-1 {activeStyle} cursor-pointer"
             : "px-1 py-0.5 rounded text-[10px] font-medium text-slate-400 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer";
 
+    private void StartPortDrag(PointerEventArgs e, bool rightSide)
+    {
+        if (e.Button != 0) return;
+        var pt = SvgPathCalculator.GetColumnPortPoint(Table, Column.Id, rightSide);
+        Interaction.StartConnection(Table.Id, Column.Id, pt.X, pt.Y);
+    }
+
+    private void HandleRowPointerUp()
+    {
+        if (Interaction.ActiveConnection is not { } conn) return;
+
+        SchemaState.AddRelationship(new RelationshipEdge
+        {
+            SourceTableId = conn.SourceTableId,
+            SourceColumnId = conn.SourceColumnId,
+            TargetTableId = Table.Id,
+            TargetColumnId = Column.Id,
+            Cardinality = Cardinality.OneToMany
+        });
+
+        Interaction.CancelConnection();
+    }
+
     private void OnNameChanged(ChangeEventArgs e)
     {
         var val = e.Value?.ToString()?.Trim();
         if (!string.IsNullOrWhiteSpace(val))
-            SchemaState.UpdateColumn(TableId, Column.Id, c => c.Name = val);
+            SchemaState.UpdateColumn(Table.Id, Column.Id, c => c.Name = val);
     }
 
     private void OnTypeChanged(ChangeEventArgs e)
     {
         var val = e.Value?.ToString()?.Trim();
         if (!string.IsNullOrWhiteSpace(val))
-            SchemaState.UpdateColumn(TableId, Column.Id, c => c.DataType = val);
+            SchemaState.UpdateColumn(Table.Id, Column.Id, c => c.DataType = val);
     }
 
     private void OnDefaultChanged(ChangeEventArgs e)
     {
         var val = e.Value?.ToString();
-        SchemaState.UpdateColumn(TableId, Column.Id, c => c.DefaultValue = string.IsNullOrWhiteSpace(val) ? null : val.Trim());
+        SchemaState.UpdateColumn(Table.Id, Column.Id, c => c.DefaultValue = string.IsNullOrWhiteSpace(val) ? null : val.Trim());
     }
 
-    private void TogglePrimaryKey() => SchemaState.UpdateColumn(TableId, Column.Id, c =>
+    private void TogglePrimaryKey() => SchemaState.UpdateColumn(Table.Id, Column.Id, c =>
     {
         c.IsPrimaryKey = !c.IsPrimaryKey;
         if (c.IsPrimaryKey) c.IsNullable = false;
     });
 
-    private void ToggleNullable() => SchemaState.UpdateColumn(TableId, Column.Id, c =>
+    private void ToggleNullable() => SchemaState.UpdateColumn(Table.Id, Column.Id, c =>
     {
         if (!c.IsPrimaryKey) c.IsNullable = !c.IsNullable;
     });
 
-    private void ToggleUnique() => SchemaState.UpdateColumn(TableId, Column.Id, c => c.IsUnique = !c.IsUnique);
+    private void ToggleUnique() => SchemaState.UpdateColumn(Table.Id, Column.Id, c => c.IsUnique = !c.IsUnique);
 
-    private void ToggleAutoIncrement() => SchemaState.UpdateColumn(TableId, Column.Id, c => c.IsAutoIncrement = !c.IsAutoIncrement);
+    private void ToggleAutoIncrement() => SchemaState.UpdateColumn(Table.Id, Column.Id, c => c.IsAutoIncrement = !c.IsAutoIncrement);
 }

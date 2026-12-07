@@ -11,6 +11,7 @@ public sealed class InteractionService
 
     public bool IsPanning { get; private set; }
     public Guid? DraggingTableId { get; private set; }
+    public PendingConnection? ActiveConnection { get; private set; }
 
     private double _lastClientX;
     private double _lastClientY;
@@ -54,7 +55,6 @@ public sealed class InteractionService
             return (dx, dy);
         }
 
-        // Scale screen pixels to logical canvas coordinates
         return (dx / Zoom, dy / Zoom);
     }
 
@@ -62,6 +62,28 @@ public sealed class InteractionService
     {
         IsPanning = false;
         DraggingTableId = null;
+    }
+
+    public void StartConnection(Guid sourceTableId, Guid sourceColumnId, double startX, double startY)
+    {
+        IsPanning = false;
+        DraggingTableId = null;
+        ActiveConnection = new PendingConnection(sourceTableId, sourceColumnId, startX, startY, startX, startY);
+        NotifyChanged();
+    }
+
+    public void UpdateConnectionTarget(double logicalX, double logicalY)
+    {
+        if (ActiveConnection is null) return;
+        ActiveConnection = ActiveConnection with { CurrentX = logicalX, CurrentY = logicalY };
+        NotifyChanged();
+    }
+
+    public void CancelConnection()
+    {
+        if (ActiveConnection is null) return;
+        ActiveConnection = null;
+        NotifyChanged();
     }
 
     public void ZoomAt(double deltaFactor, double localX, double localY)
@@ -111,3 +133,11 @@ public sealed class InteractionService
 
     private void NotifyChanged() => OnChange?.Invoke();
 }
+
+public sealed record PendingConnection(
+    Guid SourceTableId,
+    Guid SourceColumnId,
+    double StartX,
+    double StartY,
+    double CurrentX,
+    double CurrentY);

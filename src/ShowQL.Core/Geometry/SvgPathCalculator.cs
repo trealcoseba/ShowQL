@@ -15,7 +15,7 @@ public sealed record SvgRelationshipGeometry(
 
 public static class SvgPathCalculator
 {
-    public const double CardWidth = 340.0;
+    public const double CardWidth = 390.0;
     public const double HeaderTotalHeight = 50.0; // 6px accent bar + 44px header
     public const double RowHeight = 36.0;
     public const double DefaultExtraHeight = 24.0;

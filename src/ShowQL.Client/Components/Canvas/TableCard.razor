@@ -5,11 +5,11 @@
      @onpointerdown="() => SchemaState.SelectTable(Table.Id)"
      @onpointerdown:stopPropagation="true">
 
-    @* Color Accent Bar *@
+    @* Color Accent Bar (h-1.5 = 6px) *@
     <div class="h-1.5 w-full rounded-t-xl" style="background-color: @Table.HeaderColor;"></div>
 
-    @* Draggable Table Header *@
-    <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 cursor-move"
+    @* Draggable Table Header (h-11 = 44px -> total header = 50px) *@
+    <div class="flex items-center justify-between gap-2 px-3 h-11 bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 cursor-move"
          @onpointerdown="HandleHeaderPointerDown"
          @onpointerdown:stopPropagation="true">
 
@@ -46,7 +46,7 @@
     <div class="divide-y divide-slate-200 dark:divide-slate-800">
         @foreach (var col in Table.Columns)
         {
-            <ColumnRow @key="col.Id" TableId="Table.Id" Column="col" />
+            <ColumnRow @key="col.Id" Table="Table" Column="col" />
         }
     </div>
 
@@ -70,7 +70,7 @@
     private bool IsSelected => SchemaState.SelectedTableId == Table.Id;
 
     private string CardClass =>
-        $"pointer-events-auto absolute w-[340px] rounded-xl bg-white dark:bg-slate-900 shadow-xl transition-shadow " +
+        $"pointer-events-auto absolute w-[390px] rounded-xl bg-white dark:bg-slate-900 shadow-xl transition-shadow " +
         (IsSelected
             ? "ring-2 ring-indigo-500 border border-indigo-400/50 z-20"
             : "border border-slate-300 dark:border-slate-700/80 z-10");

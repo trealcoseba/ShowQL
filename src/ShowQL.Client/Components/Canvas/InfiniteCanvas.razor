@@ -17,7 +17,7 @@
     <div class="absolute inset-0 origin-top-left pointer-events-none"
          style="@TransformStyle">
 
-        @* SVG Relationship Layer will plug in here in Stage 3 *@
+        <SvgRelationshipLayer />
 
         @foreach (var table in SchemaState.Schema.Tables)
         {
@@ -26,6 +26,8 @@
                        OnHeaderPointerDown="HandleTableHeaderPointerDown" />
         }
     </div>
+
+    <RelationshipPopover />
 
     @if (SchemaState.Schema.Tables.Count == 0)
     {
@@ -42,6 +44,7 @@
 
 @code {
     private ElementReference _canvasRef;
+    private DomRect? _cachedRect;
 
     private string TransformStyle =>
         $"transform: translate({Fmt(Interaction.PanX)}px, {Fmt(Interaction.PanY)}px) scale({Fmt(Interaction.Zoom)});";
@@ -68,6 +71,7 @@
         if (e.Button != 0 && e.Button != 1) return;
 
         SchemaState.SelectTable(null);
+        SchemaState.SelectRelationship(null);
         Interaction.StartPan(e.ClientX, e.ClientY);
         await JsInterop.CapturePointerAsync(_canvasRef, e.PointerId);
     }
@@ -82,8 +86,17 @@
         await JsInterop.CapturePointerAsync(_canvasRef, payload.Args.PointerId);
     }
 
-    private void HandlePointerMove(PointerEventArgs e)
+    private async Task HandlePointerMove(PointerEventArgs e)
     {
+        if (Interaction.ActiveConnection is not null)
+        {
+            _cachedRect ??= await JsInterop.GetBoundingClientRectAsync(_canvasRef);
+            var logicalX = (e.ClientX - _cachedRect.Left - Interaction.PanX) / Interaction.Zoom;
+            var logicalY = (e.ClientY - _cachedRect.Top - Interaction.PanY) / Interaction.Zoom;
+            Interaction.UpdateConnectionTarget(logicalX, logicalY);
+            return;
+        }
+
         if (!Interaction.IsPanning && Interaction.DraggingTableId is null)
             return;
 
@@ -101,6 +114,13 @@
 
     private async Task HandlePointerUp(PointerEventArgs e)
     {
+        if (Interaction.ActiveConnection is not null)
+        {
+            Interaction.CancelConnection();
+            _cachedRect = null;
+            return;
+        }
+
         if (Interaction.IsPanning || Interaction.DraggingTableId is not null)
         {
             Interaction.EndInteraction();
@@ -111,6 +131,7 @@
     private async Task HandleWheel(WheelEventArgs e)
     {
         var rect = await JsInterop.GetBoundingClientRectAsync(_canvasRef);
+        _cachedRect = rect;
         var localX = e.ClientX - rect.Left;
         var localY = e.ClientY - rect.Top;
         var delta = e.DeltaY < 0 ? 0.1 : -0.1;
