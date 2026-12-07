@@ -47,6 +47,18 @@ public sealed class JsInteropService(IJSRuntime js) : IAsyncDisposable
             await _module.DisposeAsync();
         }
     }
+
+    public async Task ReplaceUrlHashAsync(string? fragment)
+    {
+        var module = await GetModuleAsync();
+        await module.InvokeVoidAsync("replaceUrlHash", fragment);
+    }
+
+    public async Task RegisterHashChangeListenerAsync<T>(DotNetObjectReference<T> dotNetRef) where T : class
+    {
+        var module = await GetModuleAsync();
+        await module.InvokeVoidAsync("registerHashChangeListener", dotNetRef);
+    }
 }
 
 public sealed record DomRect(double Left, double Top, double Width, double Height);

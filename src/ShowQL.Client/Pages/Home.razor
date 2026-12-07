@@ -1,20 +1,24 @@
 ﻿@page "/"
-@implements IDisposable
+@using ShowQL.Core.Serialization
+@implements IAsyncDisposable
 @inject SchemaStateService SchemaState
 @inject InteractionService Interaction
+@inject NavigationManager Navigation
+@inject JsInteropService JsInterop
 
 <div class="@(Interaction.IsDarkMode ? "dark" : "")">
     <div class="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
         <TopToolbar />
-      <div class="flex-1 flex overflow-hidden">
-          <InfiniteCanvas />
-          <SqlPreviewDrawer />
-      </div>
-      <StatusBar />
+        <div class="flex-1 flex overflow-hidden">
+            <InfiniteCanvas />
+            <SqlPreviewDrawer />
+        </div>
+        <StatusBar />
     </div>
 
-    @* Dialect-aware autocomplete options for column data types *@
     <MigrationModal />
+    <ShareModal />
+
     <datalist id="dialect-types">
         @foreach (var type in InteractionService.GetSuggestedTypes(SchemaState.Schema.Dialect))
         {
@@ -24,63 +28,97 @@
 </div>
 
 @code {
+    private DotNetObjectReference<Home>? _dotNetRef;
+
     protected override void OnInitialized()
     {
         Interaction.OnChange += HandleChange;
         SchemaState.OnChange += HandleChange;
 
+        var fragment = new Uri(Navigation.Uri).Fragment;
+        if (UrlStateSerializer.TryDecodeFragment(fragment, out var sharedGraph) && sharedGraph is not null)
+        {
+            SchemaState.LoadSchema(sharedGraph);
+            return;
+        }
+
         if (SchemaState.Schema.Tables.Count == 0)
         {
-            var graph = new SchemaGraph { Name = "E-Commerce Starter" };
-
-            var users = new TableNode
-            {
-                Name = "users",
-                X = 120,
-                Y = 120,
-                HeaderColor = "#6366f1",
-                Columns =
-                [
-                    new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
-                    new() { Name = "email", DataType = "VARCHAR(255)", IsNullable = false, IsUnique = true },
-                    new() { Name = "created_at", DataType = "TIMESTAMP", IsNullable = false, DefaultValue = "NOW()" }
-                ]
-            };
-
-            var orders = new TableNode
-            {
-                Name = "orders",
-                X = 560,
-                Y = 140,
-                HeaderColor = "#10b981",
-                Columns =
-                [
-                    new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
-                    new() { Name = "user_id", DataType = "INT", IsNullable = false },
-                    new() { Name = "total_amount", DataType = "NUMERIC(10,2)", IsNullable = false, DefaultValue = "0.00" }
-                ]
-            };
-
-            graph.Tables.Add(users);
-            graph.Tables.Add(orders);
-            graph.TryAddRelationship(new RelationshipEdge
-            {
-                SourceTableId = orders.Id,
-                SourceColumnId = orders.Columns[1].Id,
-                TargetTableId = users.Id,
-                TargetColumnId = users.Columns[0].Id,
-                Cardinality = Cardinality.OneToMany
-            });
-
-            SchemaState.LoadSchema(graph);
+            LoadStarterSchema();
         }
     }
 
-    private void HandleChange() => InvokeAsync(StateHasChanged);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JsInterop.RegisterHashChangeListenerAsync(_dotNetRef);
+        }
+    }
 
-    public void Dispose()
+    [JSInvokable]
+    public void OnBrowserHashChanged(string hash)
+    {
+        if (UrlStateSerializer.TryDecodeFragment(hash, out var sharedGraph) && sharedGraph is not null)
+        {
+            SchemaState.LoadSchema(sharedGraph);
+        }
+    }
+
+    private void LoadStarterSchema()
+    {
+        var graph = new SchemaGraph { Name = "E-Commerce Starter" };
+
+        var users = new TableNode
+        {
+            Name = "users",
+            X = 120,
+            Y = 120,
+            HeaderColor = "#6366f1",
+            Columns =
+            [
+                new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
+                new() { Name = "email", DataType = "VARCHAR(255)", IsNullable = false, IsUnique = true },
+                new() { Name = "created_at", DataType = "TIMESTAMP", IsNullable = false, DefaultValue = "NOW()" }
+            ]
+        };
+
+        var orders = new TableNode
+        {
+            Name = "orders",
+            X = 580,
+            Y = 140,
+            HeaderColor = "#10b981",
+            Columns =
+            [
+                new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
+                new() { Name = "user_id", DataType = "INT", IsNullable = false },
+                new() { Name = "total_amount", DataType = "NUMERIC(10,2)", IsNullable = false, DefaultValue = "0.00" }
+            ]
+        };
+
+        graph.Tables.Add(users);
+        graph.Tables.Add(orders);
+        graph.TryAddRelationship(new RelationshipEdge
+        {
+            SourceTableId = orders.Id,
+            SourceColumnId = orders.Columns[1].Id,
+            TargetTableId = users.Id,
+            TargetColumnId = users.Columns[0].Id,
+            Cardinality = Cardinality.OneToMany
+        });
+
+        SchemaState.LoadSchema(graph);
+    }
+
+    private void HandleChange() => _ = InvokeAsync(StateHasChanged);
+
+    public ValueTask DisposeAsync()
     {
         Interaction.OnChange -= HandleChange;
         SchemaState.OnChange -= HandleChange;
+        _dotNetRef?.Dispose();
+        return ValueTask.CompletedTask;
     }
 }

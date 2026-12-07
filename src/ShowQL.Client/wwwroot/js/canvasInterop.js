@@ -50,3 +50,15 @@ export function downloadTextFile(fileName, content) {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 }
+
+export function replaceUrlHash(fragment) {
+    const clean = fragment ? "#" + fragment.replace(/^#/, "") : window.location.pathname + window.location.search;
+    window.history.replaceState(null, "", clean);
+}
+
+export function registerHashChangeListener(dotNetRef) {
+    const handler = () => {
+        dotNetRef.invokeMethodAsync("OnBrowserHashChanged", window.location.hash);
+    };
+    window.addEventListener("hashchange", handler);
+}

@@ -30,9 +30,9 @@ public static class UrlStateSerializer
         byte[] compressed;
         using (var output = new MemoryStream())
         {
-            using (var brotli = new BrotliStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
+            using (var deflate = new DeflateStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
             {
-                brotli.Write(jsonBytes, 0, jsonBytes.Length);
+                deflate.Write(jsonBytes, 0, jsonBytes.Length);
             }
             compressed = output.ToArray();
         }
@@ -61,9 +61,9 @@ public static class UrlStateSerializer
         {
             var compressed = FromBase64Url(clean);
             using var input = new MemoryStream(compressed);
-            using var brotli = new BrotliStream(input, CompressionMode.Decompress);
+            using var deflate = new DeflateStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            brotli.CopyTo(output);
+            deflate.CopyTo(output);
 
             var dto = JsonSerializer.Deserialize<CompactSchemaDto>(output.ToArray(), JsonOptions);
             if (dto is null) return false;

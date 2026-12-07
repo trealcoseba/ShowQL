@@ -1,0 +1,110 @@
+@using ShowQL.Core.Serialization
+@implements IDisposable
+@inject SchemaStateService SchemaState
+@inject InteractionService Interaction
+@inject NavigationManager Navigation
+@inject JsInteropService JsInterop
+
+@if (Interaction.IsShareModalOpen)
+{
+    var stats = UrlStateSerializer.SerializeWithStats(SchemaState.Schema);
+    var fragment = $"s={stats.Token}";
+    var baseUri = Navigation.BaseUri.TrimEnd('/');
+    var shareUrl = $"{baseUri}/#{fragment}";
+    var ratio = stats.RawJsonBytes > 0
+        ? Math.Round((1.0 - (double)stats.CompressedBytes / stats.RawJsonBytes) * 100.0)
+        : 0;
+
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+         @onclick="Interaction.ToggleShareModal">
+
+        <div class="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-4"
+             @onclick:stopPropagation="true">
+
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">Share Diagram via URL</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Zero-backend storage — your entire schema lives inside the compressed URL hash.
+                    </p>
+                </div>
+                <button type="button"
+                        @onclick="Interaction.ToggleShareModal"
+                        class="rounded-md px-2 py-1 text-base text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                    ×
+                </button>
+            </div>
+
+            @* Live Compression Telemetry *@
+            <div class="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-center">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Raw JSON</div>
+                    <div class="font-mono text-sm font-bold text-slate-700 dark:text-slate-200">@stats.RawJsonBytes B</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Deflate</div>
+                    <div class="font-mono text-sm font-bold text-indigo-500">@stats.CompressedBytes B</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Saved</div>
+                    <div class="font-mono text-sm font-bold text-emerald-500">@ratio%</div>
+                </div>
+            </div>
+
+            @* Shareable URL Box *@
+            <div class="space-y-1.5">
+                <label class="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Shareable Link (@shareUrl.Length chars)
+                </label>
+                <input type="text"
+                       readonly
+                       value="@shareUrl"
+                       class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-2 font-mono text-xs text-slate-800 dark:text-slate-200 focus:outline-none" />
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+                <button type="button"
+                        @onclick="ClearUrlHash"
+                        class="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                    Clear Address Bar
+                </button>
+
+                <button type="button"
+                        @onclick="() => CopyAndSyncUrl(fragment, shareUrl)"
+                        class="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 text-xs font-semibold text-white shadow cursor-pointer">
+                    @(_copied ? "✓ Copied & Synced to URL!" : "Copy Share Link")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _copied;
+
+    protected override void OnInitialized()
+    {
+        SchemaState.OnChange += HandleChange;
+        Interaction.OnChange += HandleChange;
+    }
+
+    private void HandleChange() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task CopyAndSyncUrl(string fragment, string fullUrl)
+    {
+        await JsInterop.ReplaceUrlHashAsync(fragment);
+        _copied = await JsInterop.CopyToClipboardAsync(fullUrl);
+        StateHasChanged();
+        await Task.Delay(1800);
+        _copied = false;
+        StateHasChanged();
+    }
+
+    private Task ClearUrlHash() => JsInterop.ReplaceUrlHashAsync(null);
+
+    public void Dispose()
+    {
+        SchemaState.OnChange -= HandleChange;
+        Interaction.OnChange -= HandleChange;
+    }
+}

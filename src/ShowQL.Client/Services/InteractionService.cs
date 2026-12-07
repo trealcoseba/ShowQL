@@ -148,6 +148,14 @@ public sealed class InteractionService
         IsMigrationModalOpen = !IsMigrationModalOpen;
         NotifyChanged();
     }
+
+    public bool IsShareModalOpen { get; private set; }
+
+    public void ToggleShareModal()
+    {
+        IsShareModalOpen = !IsShareModalOpen;
+        NotifyChanged();
+    }
 }
 
 public sealed record PendingConnection(
