@@ -27,7 +27,7 @@ public class GeometryTests
         Assert.NotNull(geo);
         Assert.Equal(SvgPathCalculator.CardWidth, geo.StartPoint.X); // Right edge of orders (0 + 340)
         Assert.Equal(500, geo.EndPoint.X);                          // Left edge of users
-        Assert.StartsWith("M 340 ", geo.PathData);
+        Assert.StartsWith($"M {SvgPathCalculator.CardWidth} ", geo.PathData);
     }
 
     [Fact]
