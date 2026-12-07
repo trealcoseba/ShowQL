@@ -140,6 +140,14 @@ public sealed class InteractionService
         IsSqlDrawerOpen = !IsSqlDrawerOpen;
         NotifyChanged();
     }
+
+    public bool IsMigrationModalOpen { get; private set; }
+
+    public void ToggleMigrationModal()
+    {
+        IsMigrationModalOpen = !IsMigrationModalOpen;
+        NotifyChanged();
+    }
 }
 
 public sealed record PendingConnection(

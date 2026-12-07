@@ -1,0 +1,189 @@
+@using ShowQL.Core.Diffing
+@implements IDisposable
+@inject SchemaStateService SchemaState
+@inject InteractionService Interaction
+@inject JsInteropService JsInterop
+
+@if (Interaction.IsMigrationModalOpen)
+{
+    var baselineGraph = SqlSchemaParser.Parse(_importedSql, SchemaState.Schema.Dialect);
+    var (diff, migrationSql) = MigrationGenerator.Generate(baselineGraph, SchemaState.Schema);
+    var summary = diff.GetSummaryItems();
+
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+         @onclick="Interaction.ToggleMigrationModal">
+
+        <div class="flex h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl"
+             @onclick:stopPropagation="true">
+
+            @* Header *@
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">Schema Diff & Incremental Migration</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Compare an imported <code class="font-mono">.sql</code> baseline against your current canvas
+                    </p>
+                </div>
+                <button type="button"
+                        @onclick="Interaction.ToggleMigrationModal"
+                        class="rounded-md px-2.5 py-1 text-base text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                    ×
+                </button>
+            </div>
+
+            @* Body *@
+            <div class="grid flex-1 grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
+
+                @* Left: Import / Paste SQL *@
+                <div class="flex flex-col overflow-hidden p-4 gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Baseline .sql Schema
+                        </span>
+
+                        <div class="flex items-center gap-2">
+                            <button type="button"
+                                    @onclick="LoadSampleBaseline"
+                                    class="rounded-md border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                                Load Sample
+                            </button>
+
+                            <label class="rounded-md bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer">
+                                Upload .sql
+                                <InputFile OnChange="HandleFileUpload" accept=".sql,.txt" class="hidden" />
+                            </label>
+                        </div>
+                    </div>
+
+                    <textarea @bind="_importedSql"
+                              @bind:event="oninput"
+                              placeholder="Paste CREATE TABLE / ALTER TABLE statements here..."
+                              class="flex-1 w-full resize-none rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+
+                    <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                        <span>Parsed: <strong>@baselineGraph.Tables.Count</strong> tables, <strong>@baselineGraph.Relationships.Count</strong> FKs</span>
+                        <button type="button"
+                                disabled="@(baselineGraph.Tables.Count == 0)"
+                                @onclick="() => ImportToCanvas(baselineGraph)"
+                                class="rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer">
+                            Import Baseline to Canvas
+                        </button>
+                    </div>
+                </div>
+
+                @* Right: Diff Badges & Migration SQL *@
+                <div class="flex flex-col overflow-hidden p-4 gap-3 bg-slate-50/50 dark:bg-slate-950/40">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Migration Output (@SchemaState.Schema.Dialect)
+                        </span>
+
+                        <div class="flex items-center gap-2">
+                            <button type="button"
+                                    @onclick="() => CopyMigration(migrationSql)"
+                                    class="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
+                                @(_copied ? "✓ Copied" : "Copy")
+                            </button>
+                            <button type="button"
+                                    @onclick="() => DownloadMigration(migrationSql)"
+                                    class="rounded-md bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer">
+                                Download migration.sql
+                            </button>
+                        </div>
+                    </div>
+
+                    @* Diff Summary Badges *@
+                    <div class="max-h-36 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 space-y-1.5">
+                        @if (summary.Count == 0)
+                        {
+                            <p class="text-xs text-emerald-500 font-medium">✓ Canvas matches baseline SQL — no changes detected.</p>
+                        }
+                        else
+                        {
+                            @foreach (var item in summary)
+                            {
+                                var badge = item.Type switch
+                                {
+                                    DiffChangeType.Added => ("+ ADD", "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"),
+                                    DiffChangeType.Modified => ("~ ALT", "bg-amber-500/15 text-amber-600 dark:text-amber-400"),
+                                    _ => ("- DRP", "bg-rose-500/15 text-rose-600 dark:text-rose-400")
+                                };
+                                <div class="flex items-center gap-2 text-xs">
+                                    <span class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold @badge.Item2">@badge.Item1</span>
+                                    <span class="truncate text-slate-700 dark:text-slate-300">@item.Description</span>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    @* Incremental SQL Output *@
+                    <div class="flex-1 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 p-3 text-slate-100">
+                        <pre class="font-mono text-xs leading-relaxed whitespace-pre"><code>@migrationSql</code></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string _importedSql = """
+        CREATE TABLE "users" (
+            "id" SERIAL PRIMARY KEY,
+            "email" VARCHAR(255) NOT NULL UNIQUE,
+            "legacy_username" VARCHAR(50)
+        );
+        """;
+
+    private bool _copied;
+
+    protected override void OnInitialized()
+    {
+        SchemaState.OnChange += HandleChange;
+        Interaction.OnChange += HandleChange;
+    }
+
+    private void HandleChange() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        using var stream = e.File.OpenReadStream(maxAllowedSize: 1024 * 1024);
+        using var reader = new StreamReader(stream);
+        _importedSql = await reader.ReadToEndAsync();
+    }
+
+    private void LoadSampleBaseline()
+    {
+        _importedSql = """
+            CREATE TABLE "users" (
+                "id" SERIAL PRIMARY KEY,
+                "email" VARCHAR(255) NOT NULL UNIQUE,
+                "legacy_username" VARCHAR(50)
+            );
+            """;
+    }
+
+    private void ImportToCanvas(SchemaGraph parsed)
+    {
+        SchemaState.LoadSchema(parsed);
+        Interaction.ToggleMigrationModal();
+    }
+
+    private async Task CopyMigration(string sql)
+    {
+        _copied = await JsInterop.CopyToClipboardAsync(sql);
+        StateHasChanged();
+        await Task.Delay(1500);
+        _copied = false;
+        StateHasChanged();
+    }
+
+    private Task DownloadMigration(string sql)
+        => JsInterop.DownloadTextFileAsync("migration.sql", sql);
+
+    public void Dispose()
+    {
+        SchemaState.OnChange -= HandleChange;
+        Interaction.OnChange -= HandleChange;
+    }
+}

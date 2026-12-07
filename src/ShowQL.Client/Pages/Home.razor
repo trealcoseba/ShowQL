@@ -14,6 +14,7 @@
     </div>
 
     @* Dialect-aware autocomplete options for column data types *@
+    <MigrationModal />
     <datalist id="dialect-types">
         @foreach (var type in InteractionService.GetSuggestedTypes(SchemaState.Schema.Dialect))
         {
