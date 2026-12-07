@@ -6,8 +6,11 @@
 <div class="@(Interaction.IsDarkMode ? "dark" : "")">
     <div class="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
         <TopToolbar />
-        <InfiniteCanvas />
-        <StatusBar />
+      <div class="flex-1 flex overflow-hidden">
+          <InfiniteCanvas />
+          <SqlPreviewDrawer />
+      </div>
+      <StatusBar />
     </div>
 
     @* Dialect-aware autocomplete options for column data types *@

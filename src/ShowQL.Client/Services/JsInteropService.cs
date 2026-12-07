@@ -28,6 +28,18 @@ public sealed class JsInteropService(IJSRuntime js) : IAsyncDisposable
         return await module.InvokeAsync<DomRect>("getBoundingClientRect", element);
     }
 
+    public async Task<bool> CopyToClipboardAsync(string text)
+    {
+        var module = await GetModuleAsync();
+        return await module.InvokeAsync<bool>("copyToClipboard", text);
+    }
+
+    public async Task DownloadTextFileAsync(string fileName, string content)
+    {
+        var module = await GetModuleAsync();
+        await module.InvokeVoidAsync("downloadTextFile", fileName, content);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_module is not null)

@@ -132,6 +132,14 @@ public sealed class InteractionService
     };
 
     private void NotifyChanged() => OnChange?.Invoke();
+
+    public bool IsSqlDrawerOpen { get; private set; }
+
+    public void ToggleSqlDrawer()
+    {
+        IsSqlDrawerOpen = !IsSqlDrawerOpen;
+        NotifyChanged();
+    }
 }
 
 public sealed record PendingConnection(

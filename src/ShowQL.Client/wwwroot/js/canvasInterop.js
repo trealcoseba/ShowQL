@@ -30,3 +30,23 @@ export function getBoundingClientRect(element) {
         height: rect.height
     };
 }
+
+export async function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+    }
+    return false;
+}
+
+export function downloadTextFile(fileName, content) {
+    const blob = new Blob([content], { type: "text/sql;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
