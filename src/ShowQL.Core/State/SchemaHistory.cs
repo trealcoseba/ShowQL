@@ -18,18 +18,12 @@ public sealed class SchemaHistory
         Current = initial ?? new SchemaGraph();
     }
 
-    /// <summary>
-    /// Captures a snapshot and runs a discrete mutation (Add/Delete/Update).
-    /// </summary>
     public void Apply(Action<SchemaGraph> mutate)
     {
         SaveCheckpoint();
         mutate(Current);
     }
 
-    /// <summary>
-    /// Captures a single undo checkpoint (useful at the start of a continuous drag).
-    /// </summary>
     public void SaveCheckpoint()
     {
         _undoStack.Push(Current.Clone());
