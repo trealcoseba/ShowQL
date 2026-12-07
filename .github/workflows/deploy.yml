@@ -34,6 +34,10 @@ jobs:
       - name: Run unit tests
         run: dotnet test --configuration Release
 
+      - name: Install Tailwind CSS dependencies
+        working-directory: src/ShowQL.Client
+        run: npm install
+
       - name: Publish Blazor WebAssembly
         run: dotnet publish src/ShowQL.Client/ShowQL.Client.csproj -c Release -o publish
 
