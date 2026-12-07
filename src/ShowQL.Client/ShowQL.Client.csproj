@@ -16,4 +16,8 @@
     <ProjectReference Include="..\ShowQL.Core\ShowQL.Core.csproj" />
   </ItemGroup>
 
+  <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
+    <Exec Command="npx @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify" />
+  </Target>
+
 </Project>

@@ -1,7 +1,82 @@
 ﻿@page "/"
+@implements IDisposable
+@inject SchemaStateService SchemaState
+@inject InteractionService Interaction
 
-<PageTitle>Home</PageTitle>
+<div class="@(Interaction.IsDarkMode ? "dark" : "")">
+    <div class="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+        <TopToolbar />
+        <InfiniteCanvas />
+        <StatusBar />
+    </div>
 
-<h1>Hello, world!</h1>
+    @* Dialect-aware autocomplete options for column data types *@
+    <datalist id="dialect-types">
+        @foreach (var type in InteractionService.GetSuggestedTypes(SchemaState.Schema.Dialect))
+        {
+            <option value="@type"></option>
+        }
+    </datalist>
+</div>
 
-Welcome to your new app.
+@code {
+    protected override void OnInitialized()
+    {
+        Interaction.OnChange += HandleChange;
+        SchemaState.OnChange += HandleChange;
+
+        if (SchemaState.Schema.Tables.Count == 0)
+        {
+            var graph = new SchemaGraph { Name = "E-Commerce Starter" };
+
+            var users = new TableNode
+            {
+                Name = "users",
+                X = 120,
+                Y = 120,
+                HeaderColor = "#6366f1",
+                Columns =
+                [
+                    new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
+                    new() { Name = "email", DataType = "VARCHAR(255)", IsNullable = false, IsUnique = true },
+                    new() { Name = "created_at", DataType = "TIMESTAMP", IsNullable = false, DefaultValue = "NOW()" }
+                ]
+            };
+
+            var orders = new TableNode
+            {
+                Name = "orders",
+                X = 560,
+                Y = 140,
+                HeaderColor = "#10b981",
+                Columns =
+                [
+                    new() { Name = "id", DataType = "SERIAL", IsPrimaryKey = true, IsNullable = false, IsAutoIncrement = true },
+                    new() { Name = "user_id", DataType = "INT", IsNullable = false },
+                    new() { Name = "total_amount", DataType = "NUMERIC(10,2)", IsNullable = false, DefaultValue = "0.00" }
+                ]
+            };
+
+            graph.Tables.Add(users);
+            graph.Tables.Add(orders);
+            graph.TryAddRelationship(new RelationshipEdge
+            {
+                SourceTableId = orders.Id,
+                SourceColumnId = orders.Columns[1].Id,
+                TargetTableId = users.Id,
+                TargetColumnId = users.Columns[0].Id,
+                Cardinality = Cardinality.OneToMany
+            });
+
+            SchemaState.LoadSchema(graph);
+        }
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Interaction.OnChange -= HandleChange;
+        SchemaState.OnChange -= HandleChange;
+    }
+}

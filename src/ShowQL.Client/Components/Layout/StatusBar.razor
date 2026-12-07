@@ -1,0 +1,33 @@
+@implements IDisposable
+@inject SchemaStateService SchemaState
+@inject InteractionService Interaction
+
+<footer class="h-7 shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+    <div class="flex items-center gap-4">
+        <span><strong>@SchemaState.Schema.Tables.Count</strong> tables</span>
+        <span><strong>@SchemaState.Schema.Tables.Sum(t => t.Columns.Count)</strong> columns</span>
+        <span><strong>@SchemaState.Schema.Relationships.Count</strong> relationships</span>
+    </div>
+    <div class="hidden md:block">
+        Drag background to pan • Scroll to zoom • Drag table headers to arrange
+    </div>
+    <div class="font-mono">
+        @SchemaState.Schema.Dialect
+    </div>
+</footer>
+
+@code {
+    protected override void OnInitialized()
+    {
+        SchemaState.OnChange += HandleChange;
+        Interaction.OnChange += HandleChange;
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        SchemaState.OnChange -= HandleChange;
+        Interaction.OnChange -= HandleChange;
+    }
+}
